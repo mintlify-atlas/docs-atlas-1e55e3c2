@@ -1,0 +1,484 @@
+---
+title: Configuration Reference
+description: Complete reference for essential-loader.properties and configuration options
+---
+
+## Configuration Files
+
+Essential Loader uses two types of configuration files:
+
+1. **Container mod configuration**: Embedded in the mod jar
+2. **User configuration**: Stored in the game directory
+
+### Container Mod Configuration
+
+Location: **Root of the container jar**
+
+```
+container-mod.jar
+├── essential-loader.properties  ← Container configuration
+├── bundled-mod.jar
+└── ...
+```
+
+Defines default behavior and mod metadata. Distributed with the mod.
+
+### User Configuration
+
+Location: **`.minecraft/essential/mods/$pub_$mod/essential-loader.properties`**
+
+Where:
+- `$pub` = `publisherSlug` from container configuration
+- `$mod` = `modSlug` from container configuration
+- If both are identical, shortened to just `$mod`
+
+<Note>
+  **Special case**: Essential itself uses `.minecraft/essential/essential-loader.properties` for legacy compatibility.
+</Note>
+
+Overrides container settings on a per-user basis. Created programmatically or manually by users.
+
+## Container Configuration Properties
+
+### Required Properties
+
+<ParamField path="publisherSlug" type="string" required>
+  The publisher slug as configured in the Essential Mods Panel.
+  
+  Used to:
+  - Identify the mod publisher
+  - Construct API endpoints
+  - Determine user configuration location
+  
+  Example: `essential`
+</ParamField>
+
+<ParamField path="modSlug" type="string" required>
+  The mod slug as configured in the Essential Mods Panel.
+  
+  Used to:
+  - Identify the specific mod
+  - Construct API endpoints
+  - Determine user configuration location
+  
+  Example: `examplemod`
+</ParamField>
+
+<ParamField path="displayName" type="string" required>
+  Human-readable name for UI and log messages.
+  
+  Shown in:
+  - Update prompts
+  - Log output
+  - Error messages
+  
+  Example: `ExampleMod`
+</ParamField>
+
+### Optional Properties
+
+<ParamField path="publisherId" type="string">
+  The publisher ID from the Essential Mods Panel.
+  
+  Optional identifier that may be used instead of slug in certain API calls.
+  
+  Example: `26d49e5b60ecf53d6b26c76a`
+</ParamField>
+
+<ParamField path="modId" type="string">
+  The mod ID from the Essential Mods Panel.
+  
+  Optional identifier that may be used instead of slug in certain API calls.
+  
+  Example: `60ecf53d6b26c76a26d49e5b`
+</ParamField>
+
+<ParamField path="branch" type="string" default="stable">
+  The default update branch for this mod.
+  
+  Common values:
+  - `stable`: Production releases
+  - `beta`: Beta channel
+  - `staging`: Development builds
+  
+  Can be overridden by user configuration.
+</ParamField>
+
+### Pinning Properties
+
+See [Pinning Documentation](/advanced/pinning) for detailed information.
+
+<ParamField path="pinnedFile" type="string">
+  Path to the embedded mod jar inside the container jar.
+  
+  **Must start with `/`** to be read as a jar resource (e.g., `/bundled-mod-1.0.0.jar`).
+  
+  Without leading slash, it's treated as a URL.
+</ParamField>
+
+<ParamField path="pinnedFileMd5" type="string">
+  MD5 checksum of the pinned jar file.
+  
+  Required when `pinnedFile` is set. Used to verify integrity.
+  
+  Example: `d41d8cd98f00b204e9800998ecf8427e`
+</ParamField>
+
+<ParamField path="pinnedFileVersion" type="string">
+  Version string of the pinned jar.
+  
+  Recommended when using pinning. Required for:
+  - Click-to-update functionality
+  - Diff-updates
+  - Version-aware mods
+  
+  Example: `1.2.0`
+</ParamField>
+
+<ParamField path="pinnedFileVersionId" type="string">
+  Version ID from the Essential Mods Panel.
+  
+  Optional. May be used instead of version string in future functionality.
+  
+  Example: `6b26c76a26d49e5b60ecf53d`
+</ParamField>
+
+## User Configuration Properties
+
+### Update Control
+
+<ParamField path="autoUpdate" type="string" default="true (or with-prompt if pinned)">
+  Controls update behavior.
+  
+  Values:
+  - `true`: Automatic updates on every boot
+  - `with-prompt`: Check for updates, wait for user consent
+  - `false`: No automatic update checks
+  
+  Default:
+  - `true` for thin container mods
+  - `with-prompt` for pinned container mods
+</ParamField>
+
+<ParamField path="branch" type="string">
+  Override the update branch.
+  
+  Overrides the branch specified in container configuration.
+  
+  Example: `beta`
+</ParamField>
+
+### Update Resolution (Internal)
+
+<Warning>
+  These properties are managed by the loader and should not be manually edited unless you know what you're doing.
+</Warning>
+
+<ParamField path="pendingUpdateVersion" type="string">
+  Set by the loader when an update is available.
+  
+  **Read-only for mods.** Do not modify this value directly. Set `pendingUpdateResolution` instead.
+  
+  Example: `1.2.0.13`
+</ParamField>
+
+<ParamField path="pendingUpdateResolution" type="boolean">
+  Set by the mod to accept or reject the pending update.
+  
+  - `true`: Download and install update
+  - `false`: Skip this update
+  - Unset: Waiting for decision
+</ParamField>
+
+<ParamField path="overridePinnedVersion" type="string">
+  **Internal use only.** Tracks the last accepted update version.
+  
+  Prevents unwanted downgrades when container mod version changes.
+  
+  Automatically managed by the loader.
+</ParamField>
+
+## Configuration Examples
+
+### Thin Container Mod
+
+A lightweight container that always downloads the latest version:
+
+```properties
+# essential-loader.properties (in jar)
+publisherSlug=mycompany
+modSlug=awesome-mod
+displayName=Awesome Mod
+branch=stable
+```
+
+No pinned properties = thin container.
+
+### Pinned Container Mod
+
+Embeds a specific version with click-to-update:
+
+```properties
+# essential-loader.properties (in jar)
+publisherSlug=mycompany
+modSlug=awesome-mod
+displayName=Awesome Mod
+branch=stable
+
+pinnedFile=/awesome-mod-2.1.0.jar
+pinnedFileMd5=a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6
+pinnedFileVersion=2.1.0
+```
+
+Default `autoUpdate=with-prompt` prompts users for updates.
+
+### Pinned with Auto-Update Enabled
+
+Embed a version but enable automatic updates by default:
+
+<Tabs>
+  <Tab title="Container Config">
+    ```properties
+    # essential-loader.properties (in jar)
+    publisherSlug=mycompany
+    modSlug=awesome-mod
+    displayName=Awesome Mod
+    branch=stable
+    
+    pinnedFile=/awesome-mod-2.1.0.jar
+    pinnedFileMd5=a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6
+    pinnedFileVersion=2.1.0
+    ```
+  </Tab>
+  <Tab title="User Config">
+    ```properties
+    # .minecraft/essential/mods/mycompany_awesome-mod/essential-loader.properties
+    autoUpdate=true
+    ```
+    
+    Programmatically enable during first launch or via user settings.
+  </Tab>
+</Tabs>
+
+### Beta Branch Testing
+
+<Tabs>
+  <Tab title="Container Default">
+    ```properties
+    # essential-loader.properties (in jar)
+    publisherSlug=mycompany
+    modSlug=awesome-mod
+    displayName=Awesome Mod
+    branch=beta
+    ```
+    
+    All users follow beta branch.
+  </Tab>
+  <Tab title="Per-User Override">
+    ```properties
+    # User wants to test staging
+    # .minecraft/essential/mods/mycompany_awesome-mod/essential-loader.properties
+    branch=staging
+    ```
+  </Tab>
+</Tabs>
+
+### Offline/LAN Environment
+
+Disable all update checks:
+
+<Tabs>
+  <Tab title="Container Config">
+    ```properties
+    publisherSlug=company
+    modSlug=internal-tool
+    displayName=Internal Tool
+    
+    pinnedFile=/internal-tool-1.5.0.jar
+    pinnedFileMd5=abc123def456...
+    pinnedFileVersion=1.5.0
+    ```
+  </Tab>
+  <Tab title="User Config">
+    ```properties
+    # .minecraft/essential/mods/company_internal-tool/essential-loader.properties
+    autoUpdate=false
+    ```
+  </Tab>
+</Tabs>
+
+Combining a pinned jar with `autoUpdate=false` enables fully offline operation.
+
+## Environment Variables
+
+Configuration can be influenced by environment variables:
+
+<ParamField path="ESSENTIAL_DOWNLOAD_URL" type="string">
+  Override the API base URL for downloads.
+  
+  Default: `https://api.essential.gg/mods`
+  
+  Useful for:
+  - Corporate proxies
+  - Mirror servers
+  - Testing environments
+  
+  ```bash
+  export ESSENTIAL_DOWNLOAD_URL=https://mirror.example.com/mods
+  ```
+</ParamField>
+
+<ParamField path="ESSENTIAL_STAGE2_BRANCH" type="string">
+  Override the stage2 update branch.
+  
+  Affects the loader's own update channel.
+  
+  ```bash
+  export ESSENTIAL_STAGE2_BRANCH=beta
+  ```
+</ParamField>
+
+## System Properties
+
+JVM system properties provide additional control:
+
+<ParamField path="essential.download.url" type="string">
+  Override the API base URL (same as `ESSENTIAL_DOWNLOAD_URL`).
+  
+  ```bash
+  java -Dessential.download.url=https://mirror.example.com/mods -jar minecraft.jar
+  ```
+</ParamField>
+
+<ParamField path="essential.stage2.branch" type="string">
+  Override stage2 update branch (same as `ESSENTIAL_STAGE2_BRANCH`).
+  
+  ```bash
+  java -Dessential.stage2.branch=beta -jar minecraft.jar
+  ```
+</ParamField>
+
+<ParamField path="essential.autoUpdate" type="string">
+  Override auto-update setting globally.
+  
+  ```bash
+  java -Dessential.autoUpdate=false -jar minecraft.jar
+  ```
+</ParamField>
+
+<ParamField path="essential.loader.relaunched" type="boolean">
+  **Internal.** Indicates if the game was relaunched.
+  
+  Set by the loader to prevent update checks on relaunch.
+  
+  ```bash
+  java -Dessential.loader.relaunched=true -jar minecraft.jar
+  ```
+</ParamField>
+
+## Configuration Priority
+
+When multiple configuration sources conflict, this priority order applies:
+
+1. **System properties** (`-Dessential.*`)
+2. **Environment variables** (`ESSENTIAL_*`)
+3. **User configuration file** (`.minecraft/essential/mods/$pub_$mod/essential-loader.properties`)
+4. **Container configuration** (`essential-loader.properties` in jar)
+5. **Defaults** (hardcoded in loader)
+
+<Tabs>
+  <Tab title="Example Conflict">
+    Container config:
+    ```properties
+    branch=stable
+    ```
+    
+    User config:
+    ```properties
+    branch=beta
+    ```
+    
+    System property:
+    ```bash
+    -Dessential.stage2.branch=staging
+    ```
+    
+    **Result**: `staging` (system property wins)
+  </Tab>
+  <Tab title="Partial Override">
+    Container config:
+    ```properties
+    branch=stable
+    autoUpdate=true
+    ```
+    
+    User config:
+    ```properties
+    branch=beta
+    # autoUpdate not specified
+    ```
+    
+    **Result**:
+    - `branch=beta` (user overrides container)
+    - `autoUpdate=true` (falls back to container)
+  </Tab>
+</Tabs>
+
+## Stage2 Configuration
+
+Stage2 (the loader's own loader) has separate configuration:
+
+### Container Stage2 Config
+
+Location: **`gg/essential/loader/stage1/stage2.properties`** in container jar
+
+```properties
+pinnedFile=/bundled-stage2-1.0.0.jar
+pinnedFileMd5=1a2b3c4d5e6f7890abcdef12
+pinnedFileVersion=1.0.0
+```
+
+All three properties are required.
+
+### User Stage2 Config
+
+Location: **`.minecraft/essential/loader/stage1/$variant/config.properties`**
+
+Where `$variant` is the platform variant (e.g., `fabric-1.16.5`, `forge-1.12.2`).
+
+```properties
+autoUpdate=with-prompt
+branch=stable
+pendingUpdateVersion=1.0.1
+pendingUpdateResolution=true
+```
+
+Same properties as per-mod configuration.
+
+<Warning>
+  Stage2 pinning is still in development for third-party use. Since stage2 is shared across all mods, complex interaction rules are needed when mods have conflicting pinning preferences.
+</Warning>
+
+## Best Practices
+
+### For Mod Developers
+
+1. **Always include displayName**: Makes logs and prompts user-friendly
+2. **Use semantic versioning**: Enables proper version comparison
+3. **Include pinnedFileVersion**: Required for diff-updates and click-to-update
+4. **Default to with-prompt**: Give users control over updates
+5. **Implement update UI**: Better UX than fallback prompt
+
+### For Modpack Authors
+
+1. **Pin specific versions**: Ensure consistent user experience
+2. **Test updates first**: Use beta/staging branches before stable
+3. **Document branch choice**: Tell users which channel they're on
+4. **Consider offline users**: Include pinned jars for offline play
+
+### For Server Administrators
+
+1. **Use environment variables**: Centrally control update behavior
+2. **Consider proxies**: Set `ESSENTIAL_DOWNLOAD_URL` for corporate environments
+3. **Disable auto-update**: Set `essential.autoUpdate=false` for controlled environments
+4. **Version lock**: Use pinned jars with `autoUpdate=false`

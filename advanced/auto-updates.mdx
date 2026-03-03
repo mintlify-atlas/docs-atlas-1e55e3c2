@@ -1,0 +1,300 @@
+---
+title: Auto-Updates
+description: Configure how Essential Loader checks for and installs updates
+---
+
+## Update Modes
+
+Essential Loader supports three distinct update modes, configurable via the `autoUpdate` property:
+
+<Tabs>
+  <Tab title="Full (true)">
+    **Automatic updates enabled**
+    
+    - Checks for updates on every game boot
+    - Automatically downloads and installs the latest version
+    - Ignores any pinned versions in the container mod
+    - Updates to the latest version on the configured branch
+    
+    ```properties
+    autoUpdate=true
+    ```
+    
+    This is the **default mode** for thin container mods (without pinned jars).
+  </Tab>
+  <Tab title="Manual (with-prompt)">
+    **Click-to-update mode**
+    
+    - Checks for updates on every game boot
+    - Notifies the user in-game when updates are available
+    - Waits for user consent before downloading
+    - Respects pinned versions until user upgrades
+    
+    ```properties
+    autoUpdate=with-prompt
+    ```
+    
+    This is the **default mode** for pinned container mods.
+  </Tab>
+  <Tab title="Off (false)">
+    **No automatic updates**
+    
+    - No network communication beyond initial download
+    - Uses already-downloaded version if available
+    - Falls back to pinned version if present
+    - Downloads latest version once if no version is cached
+    
+    ```properties
+    autoUpdate=false
+    ```
+    
+    Ideal for offline environments or when you want complete version control.
+  </Tab>
+</Tabs>
+
+## How Version Checking Works
+
+The loader implements sophisticated version checking logic to ensure smooth updates:
+
+### Initial Load
+
+1. **Check for cached version**: Look for already-downloaded jar in `.minecraft/essential/loader/stage1/$variant/`
+2. **Verify checksum**: Ensure cached version hasn't been corrupted
+3. **Use pinned version**: If no cached version exists, extract from container mod
+4. **Download latest**: If neither exists, fetch latest from configured branch
+
+### Full Auto-Update Mode
+
+```java
+if (autoUpdate == Full && !RELAUNCHING) {
+    FileMeta latestOnlineMeta = fetchLatestMetadata(branch);
+    if (latestOnlineMeta != null && !latestOnlineMeta.checksum.equals(localMd5)) {
+        // Download and use latest version
+    }
+}
+```
+
+The loader:
+- Fetches metadata for the latest version on the configured branch
+- Compares checksums (not just version numbers)
+- Downloads if any difference is detected
+- Skips check if relaunching (to avoid infinite loops)
+
+### Manual Update Mode (with-prompt)
+
+The click-to-update flow involves multiple configuration properties:
+
+<ParamField path="pendingUpdateVersion" type="string">
+  Set by the loader when a new update is available.
+  
+  **Must not be modified by the mod.** Instead, set `pendingUpdateResolution` to respond.
+  
+  Example: `1.2.0.13`
+</ParamField>
+
+<ParamField path="pendingUpdateResolution" type="boolean">
+  Set by the mod (or fallback UI) to accept or reject the pending update.
+  
+  - `true`: Accept and download the update
+  - `false`: Ignore this specific update version
+  - `null`/unset: Decision pending
+  
+  If the mod fails to write this property, the loader shows its own update prompt as a fallback.
+</ParamField>
+
+<ParamField path="overridePinnedVersion" type="string">
+  **Internal use only.** Stores the last version the user accepted.
+  
+  Used to prevent downgrades when container mod version changes. See [Pinning documentation](/advanced/pinning#version-override-behavior) for details.
+</ParamField>
+
+### Update Resolution Flow
+
+```mermaid
+graph TD
+    A[New version available] --> B[Set pendingUpdateVersion]
+    B --> C{Resolution set?}
+    C -->|No| D[Show in-game prompt]
+    C -->|Yes, true| E[Download update]
+    C -->|Yes, false| F[Skip update]
+    D --> G{User response}
+    G -->|Accept| H[Set resolution=true]
+    G -->|Decline| I[Set resolution=false]
+    H --> E
+    I --> F
+    E --> J[Set overridePinnedVersion]
+    E --> K[Clear pending properties]
+```
+
+<Warning>
+  If the mod fails to handle the update prompt, the loader displays a fallback UI. This ensures users can update even if the current mod version is broken.
+</Warning>
+
+## Branch Selection
+
+Control which release channel to follow using the `branch` property:
+
+<ParamField path="branch" type="string" default="stable">
+  The update branch to follow.
+  
+  Common values:
+  - `stable`: Production releases (default)
+  - `beta`: Beta testing releases
+  - `staging`: Development/staging releases
+  
+  Can be set in container mod configuration or overridden in user configuration.
+</ParamField>
+
+### Configuration Hierarchy
+
+Branch selection follows this priority order:
+
+1. **User configuration file**: `.minecraft/essential/mods/$pub_$mod/essential-loader.properties`
+2. **System property**: `-Dessential.stage2.branch=beta`
+3. **Environment variable**: `ESSENTIAL_STAGE2_BRANCH=beta`
+4. **Container mod**: `essential-loader.properties` in the jar
+5. **Default**: `stable`
+
+<Tabs>
+  <Tab title="Container Default">
+    ```properties
+    # In container jar's essential-loader.properties
+    publisherSlug=essential
+    modSlug=mymod
+    branch=beta
+    ```
+    
+    All users default to beta branch.
+  </Tab>
+  <Tab title="User Override">
+    ```properties
+    # In .minecraft/essential/mods/essential_mymod/essential-loader.properties
+    branch=staging
+    ```
+    
+    This specific user follows staging branch.
+  </Tab>
+  <Tab title="System Property">
+    ```bash
+    java -Dessential.stage2.branch=beta -jar minecraft.jar
+    ```
+    
+    Override via command line.
+  </Tab>
+</Tabs>
+
+## Programmatic Update Control
+
+Mods can programmatically enable or disable updates by writing to the user configuration file:
+
+```java
+Path configFile = gameDir
+    .resolve("essential/mods")
+    .resolve(publisherSlug + "_" + modSlug)
+    .resolve("essential-loader.properties");
+
+Properties config = new Properties();
+if (Files.exists(configFile)) {
+    try (InputStream in = Files.newInputStream(configFile)) {
+        config.load(in);
+    }
+}
+
+// Enable auto-updates
+config.setProperty("autoUpdate", "true");
+
+// Or enable click-to-update
+config.setProperty("autoUpdate", "with-prompt");
+
+// Change branch
+config.setProperty("branch", "beta");
+
+try (OutputStream out = Files.newOutputStream(configFile)) {
+    config.store(out, "Updated by MyMod settings");
+}
+```
+
+### User Configuration Location
+
+The configuration file path follows this pattern:
+
+```
+.minecraft/essential/mods/$pub_$mod/essential-loader.properties
+```
+
+Where:
+- `$pub` = `publisherSlug`
+- `$mod` = `modSlug`
+
+<Note>
+  If `publisherSlug` and `modSlug` are identical, the folder name is shortened to just `$mod`.
+  
+  **Special case**: Essential itself uses `.minecraft/essential/essential-loader.properties` for legacy reasons.
+</Note>
+
+## Disabling Updates
+
+To completely disable update checks:
+
+<Tabs>
+  <Tab title="User Configuration">
+    Create or edit `.minecraft/essential/mods/$pub_$mod/essential-loader.properties`:
+    
+    ```properties
+    autoUpdate=false
+    ```
+  </Tab>
+  <Tab title="Programmatically">
+    ```java
+    config.setProperty("autoUpdate", "false");
+    writeProperties(configFile, config);
+    ```
+  </Tab>
+  <Tab title="System Property">
+    ```bash
+    java -Dessential.autoUpdate=false -jar minecraft.jar
+    ```
+  </Tab>
+</Tabs>
+
+With updates disabled:
+- No network requests are made (after initial download if needed)
+- Cached version is used if available
+- Pinned version is used if no cache exists
+- Perfect for offline gameplay or controlled environments
+
+## Update Prompts
+
+When `autoUpdate=with-prompt`, the loader manages update prompts:
+
+### Mod-Implemented Prompts
+
+Your mod should:
+
+1. Check for `pendingUpdateVersion` in the config file
+2. Display an in-game UI with update details
+3. Write `pendingUpdateResolution=true` or `false` based on user choice
+
+### Fallback Prompt
+
+If the mod doesn't handle the prompt, the loader shows a standalone UI:
+
+- Displays update version and changelog summary
+- Allows user to accept or decline
+- Ensures updates are possible even with broken mod versions
+
+<Warning>
+  The fallback prompt is a safety mechanism. Mods should implement their own prompts for better integration with their UI.
+</Warning>
+
+## Version API
+
+The loader exposes version information via system properties:
+
+```java
+String version = System.getProperty("essential.stage2.version");
+String branch = System.getProperty("essential.stage2.branch");
+String autoUpdate = System.getProperty("essential.stage2.autoUpdate");
+```
+
+These properties are set after the stage2 jar is selected but before it's loaded, allowing stage2 code to access version metadata.

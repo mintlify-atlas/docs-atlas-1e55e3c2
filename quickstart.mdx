@@ -1,80 +1,351 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quickstart
+description: Integrate Essential Loader with your LaunchWrapper mod in minutes
 ---
 
-## Get started in three steps
+## Overview
 
-Get your documentation site running locally and make your first customization.
+This quickstart guide will walk you through integrating Essential Loader with your mod on LaunchWrapper (Forge 1.8.9 - 1.12.2). The process involves adding the loader as a dependency, configuring your build script, and creating a metadata file.
 
-### Step 1: Set up your local environment
+<Note>
+This guide focuses on LaunchWrapper integration. For Fabric or ModLauncher, see the [Integration Guides](/guides/launchwrapper).
+</Note>
+
+## Prerequisites
+
+Before you begin, ensure you have:
+
+- A Minecraft mod project for Forge 1.8.9 - 1.12.2
+- Gradle or Gradle Kotlin DSL as your build system
+- Basic understanding of Minecraft mod development
+
+## Integration Steps
+
+<Steps>
+  <Step title="Add the Essential repository">
+    First, add the Essential Maven repository to your build script where Essential Loader is hosted.
+
+    ```kotlin build.gradle.kts
+    repositories {
+        maven("https://repo.essential.gg/repository/maven-public/")
+    }
+    ```
+
+    <Note>
+    If you're using Groovy Gradle instead of Kotlin DSL, use `maven { url 'https://repo.essential.gg/repository/maven-public/' }` instead.
+    </Note>
+  </Step>
+
+  <Step title="Configure the embed configuration">
+    Create a custom Gradle configuration for embedding Essential Loader into your mod jar.
+
+    ```kotlin build.gradle.kts
+    val embed by configurations.creating
+    configurations.implementation.get().extendsFrom(embed)
+    
+    dependencies {
+        embed("gg.essential:loader-launchwrapper:1.3.2")
+    }
+    ```
+
+    This configuration ensures that Essential Loader is available at compile time and will be embedded into your mod jar at build time.
+  </Step>
+
+  <Step title="Embed the loader and set the Tweaker">
+    Modify your `jar` task to embed Essential Loader and set it as the TweakClass in your manifest.
+
+    ```kotlin build.gradle.kts
+    tasks.jar {
+        // Embed the contents of the Essential Loader jar into your mod jar
+        dependsOn(embed)
+        from(embed.files.map { zipTree(it) })
+        
+        // Set Essential Loader as the Tweaker for your mod
+        manifest.attributes(mapOf(
+            "TweakClass" to "gg.essential.loader.stage0.EssentialSetupTweaker"
+        ))
+    }
+    ```
+
+    <Warning>
+    If you already have a custom Tweaker, you can have it extend `EssentialSetupTweaker` instead. If you previously used the Mixin Tweaker, you can replace it with Essential Loader—it will automatically initialize Mixin for any mod with a `MixinConfigs` attribute.
+    </Warning>
+  </Step>
+
+  <Step title="Create the essential.mod.json file">
+    Create a file named `essential.mod.json` in your `src/main/resources` folder. This file defines metadata about your mod and specifies which libraries it includes.
+
+    <CodeGroup>
+    ```json essential.mod.json (manual)
+    {
+        "id": "your_mod_id_goes_here",
+        "version": "1.0.0",
+        "jars": [
+            {
+                "id": "com.example:examplelib",
+                "version": "0.1.0",
+                "file": "META-INF/jars/examplelib-0.1.0.jar"
+            }
+        ]
+    }
+    ```
+
+    ```json essential.mod.json (template)
+    {
+      "id": "your_mod_id_goes_here",
+      "version": "${version}",
+      "jars": [
+        ${jars.get()}
+      ]
+    }
+    ```
+    </CodeGroup>
+
+    - **`id`**: Your unique mod identifier
+    - **`version`**: Your mod version (can be templated from Gradle)
+    - **`jars`**: Array of Jar-in-Jar dependencies your mod includes
+  </Step>
+
+  <Step title="(Optional) Automate Jar-in-Jar dependencies">
+    For mods with multiple dependencies, automate the generation of the `jars` section and the inclusion of libraries.
+
+    ```kotlin build.gradle.kts
+    val jij by configurations.creating
+    configurations.implementation.get().extendsFrom(jij)
+    
+    dependencies {
+        // Add all dependencies you wish to jar-in-jar to the custom `jij` configuration
+        jij("com.example:examplelib:0.1.0")
+    }
+    
+    tasks.processResources {
+        val expansions = mapOf(
+            "version" to version,
+            "jars" to provider {
+                jij.resolvedConfiguration.resolvedArtifacts.joinToString(",\n") { artifact ->
+                    val id = artifact.moduleVersion.id
+                    """
+                        {
+                            "id": "${id.group}:${id.name}",
+                            "version": "${id.version}",
+                            "file": "META-INF/jars/${artifact.file.name}"
+                        }
+                    """.trimIndent()
+                }
+            },
+        )
+        inputs.property("expansions", expansions)
+        filesMatching("essential.mod.json") {
+            expand(expansions)
+        }
+    }
+    
+    tasks.jar {
+        dependsOn(jij)
+        from(jij.files) {
+            into("META-INF/jars")
+        }
+    }
+    ```
+
+    Then use the template version of `essential.mod.json` shown in Step 4.
+
+    <Note>
+    This automation ensures that your `essential.mod.json` always stays in sync with your actual dependencies, reducing maintenance burden.
+    </Note>
+  </Step>
+
+  <Step title="Build and test">
+    Build your mod and test it in your development environment.
+
+    ```bash
+    ./gradlew build
+    ```
+
+    Launch Minecraft with your mod installed. Essential Loader will:
+    1. Bootstrap from Stage 0 (embedded in your jar)
+    2. Load Stage 1 (also embedded)
+    3. Extract and load Stage 2
+    4. Initialize your mod with proper dependency management
+
+    Check the Minecraft logs to verify Essential Loader loaded successfully:
+    ```
+    [EssentialLoader] Loading stage1...
+    [EssentialLoader] Loading stage2...
+    ```
+  </Step>
+</Steps>
+
+## Adding Mixin 0.8.x Support
+
+One of Essential Loader's key features is bringing Mixin 0.8.x support to legacy Forge versions. Here's how to add it:
+
+<Steps>
+  <Step title="Add Mixin as a Jar-in-Jar dependency">
+    ```kotlin build.gradle.kts
+    dependencies {
+        jij("gg.essential:mixin:0.2.0+mixin.0.8.7")
+    }
+    ```
+
+    <Note>
+    Essential Loader will automatically initialize Mixin for any mod with a `MixinConfigs` manifest attribute. You don't need to manually call any initialization code.
+    </Note>
+  </Step>
+
+  <Step title="(Optional) Add MixinExtras">
+    MixinExtras can be added the same way:
+
+    ```kotlin build.gradle.kts
+    dependencies {
+        // Essential Loader will automatically initialize it; no need to call MixinExtrasBootstrap
+        // annotationProcessor is necessary to generate refmaps
+        jij(annotationProcessor("io.github.llamalad7:mixinextras-common:0.4.1")!!)
+        
+        // Or if you've previously used Essential's relocated MixinExtras:
+        // jij(annotationProcessor("gg.essential.lib:mixinextras:0.4.0")!!)
+    }
+    ```
+  </Step>
+
+  <Step title="Configure Mixin annotation processor">
+    Ensure your build system is configured for Mixin's annotation processor and refmap generation. This is done the same way as with stock Mixin 0.8.x or 0.7.10—Essential Loader only affects runtime behavior.
+
+    Refer to the [SpongePowered Mixin documentation](https://github.com/SpongePowered/Mixin/wiki) for annotation processor setup.
+  </Step>
+</Steps>
+
+## Example Configuration
+
+Here's a complete example of a `build.gradle.kts` file with Essential Loader integration:
+
+<CodeGroup>
+```kotlin build.gradle.kts (complete example)
+repositories {
+    maven("https://repo.essential.gg/repository/maven-public/")
+}
+
+val embed by configurations.creating
+val jij by configurations.creating
+configurations.implementation.get().extendsFrom(embed, jij)
+
+dependencies {
+    // Embed Essential Loader
+    embed("gg.essential:loader-launchwrapper:1.3.2")
+    
+    // Jar-in-Jar dependencies
+    jij("gg.essential:mixin:0.2.0+mixin.0.8.7")
+    jij(annotationProcessor("io.github.llamalad7:mixinextras-common:0.4.1")!!)
+    jij("com.example:examplelib:0.1.0")
+}
+
+tasks.processResources {
+    val expansions = mapOf(
+        "version" to version,
+        "jars" to provider {
+            jij.resolvedConfiguration.resolvedArtifacts.joinToString(",\n") { artifact ->
+                val id = artifact.moduleVersion.id
+                """
+                    {
+                        "id": "${id.group}:${id.name}",
+                        "version": "${id.version}",
+                        "file": "META-INF/jars/${artifact.file.name}"
+                    }
+                """.trimIndent()
+            }
+        },
+    )
+    inputs.property("expansions", expansions)
+    filesMatching("essential.mod.json") {
+        expand(expansions)
+    }
+}
+
+tasks.jar {
+    // Embed Essential Loader
+    dependsOn(embed)
+    from(embed.files.map { zipTree(it) })
+    
+    // Include Jar-in-Jar dependencies
+    dependsOn(jij)
+    from(jij.files) {
+        into("META-INF/jars")
+    }
+    
+    // Set Essential Loader as the Tweaker
+    manifest.attributes(mapOf(
+        "TweakClass" to "gg.essential.loader.stage0.EssentialSetupTweaker",
+        "MixinConfigs" to "yourmod.mixins.json"
+    ))
+}
+```
+
+```json essential.mod.json (template)
+{
+  "id": "yourmod",
+  "version": "${version}",
+  "jars": [
+    ${jars.get()}
+  ]
+}
+```
+</CodeGroup>
+
+## Troubleshooting
 
 <AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
+  <Accordion title="Essential Loader not loading">
+    Check that:
+    - The `TweakClass` manifest attribute is set correctly
+    - Essential Loader jar is properly embedded in your mod jar (check `META-INF/MANIFEST.MF` and jar contents)
+    - You're testing on a supported Minecraft version (1.8.9 - 1.12.2 for LaunchWrapper)
   </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
+
+  <Accordion title="Dependency conflicts">
+    Essential Loader automatically resolves Jar-in-Jar conflicts by selecting the most recent version. If you're experiencing issues:
+    - Ensure all dependencies in `essential.mod.json` have correct version numbers
+    - Check that dependency jars are actually present in `META-INF/jars/`
+    - Review the Minecraft logs for version resolution messages
+  </Accordion>
+
+  <Accordion title="Mixin not initializing">
+    Verify that:
+    - Mixin is included as a Jar-in-Jar dependency
+    - The `MixinConfigs` manifest attribute is set (if using Mixin)
+    - Your Mixin configuration JSON file exists in resources
+    - Annotation processors are properly configured in your build script
+  </Accordion>
+
+  <Accordion title="Build failures">
+    Common issues:
+    - Missing repository: Ensure `https://repo.essential.gg/repository/maven-public/` is added to repositories
+    - Version mismatch: Check that you're using a valid Essential Loader version
+    - Template expansion errors: Verify your `essential.mod.json` template syntax matches the examples
   </Accordion>
 </AccordionGroup>
 
-### Step 2: Deploy your changes
+## Next Steps
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
+Now that you have Essential Loader integrated with your mod:
 
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Core Concepts" icon="book" href="/concepts/stages">
+    Learn about the three-stage architecture and how each stage works
+  </Card>
+  
+  <Card title="Platform-Specific Guides" icon="code" href="/guides/launchwrapper">
+    Deep dive into LaunchWrapper, Fabric, or ModLauncher integration
+  </Card>
+  
+  <Card title="Container Mods" icon="box" href="/concepts/container-mods">
+    Learn about offline deployments and version pinning
+  </Card>
+  
+  <Card title="Auto-Update Configuration" icon="gear" href="/advanced/auto-updates">
+    Configure automatic updates and update channels
+  </Card>
 </CardGroup>
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+For Fabric or ModLauncher integration, the process is different. Check the [Integration Guides](/guides/launchwrapper) for platform-specific instructions.
 </Note>

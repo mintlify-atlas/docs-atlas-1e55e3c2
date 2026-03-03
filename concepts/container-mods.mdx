@@ -1,0 +1,429 @@
+---
+title: Container Mods
+description: Understanding thin and pinned container mods for Essential Loader
+icon: box
+---
+
+A plain stage0 jar of Essential Loader by default will dynamically load the latest version of Essential. However, it can also be configured to load any other mod or a specific branch (e.g., `beta` or `staging` instead of `stable`).
+
+## What is a Container Mod?
+
+A **container mod** is an Essential-using dummy mod that's just a stage0 with an embedded configuration file and no functionality of its own. It's a thin container for the loader rather than the actual mod.
+
+```mermaid
+graph LR
+    A[Container Mod JAR] --> B[Stage 0]
+    A --> C[Configuration]
+    A --> D[Optional: Pinned Mod]
+    B --> E[Loads Your Mod]
+```
+
+### Thin Container Mods
+
+A **thin container mod** contains:
+- Stage0 loader code
+- Configuration file pointing to a mod
+- No embedded mod jar
+
+Always downloads the latest version from the update server.
+
+### Pinned Container Mods
+
+A **pinned container mod** additionally embeds a specific version of the mod:
+- Works fully offline
+- Can enable auto-updates programmatically
+- Supports click-to-update functionality
+
+<Note>
+When auto-updates are enabled, the container mod behaves like a regular thin container jar, ignoring the embedded version.
+</Note>
+
+## Update Modes
+
+<CardGroup cols={2}>
+  <Card title="Auto-Update" icon="download">
+    Automatically downloads and installs the latest version on each game boot. Pinned versions are ignored.
+  </Card>
+  <Card title="Click-to-Update" icon="hand-pointer">
+    Notifies the user in-game when an update is available. User decides whether to upgrade or stay on the current version.
+  </Card>
+  <Card title="Pinned" icon="thumbtack">
+    Uses the embedded version. Updates only when the user explicitly chooses or the container mod is updated.
+  </Card>
+  <Card title="One-Time Download" icon="cloud-arrow-down">
+    Downloads the latest version once if not already present, then uses that cached version.
+  </Card>
+</CardGroup>
+
+## Configuration
+
+### Container Mod Configuration
+
+The container mod is configured via an `essential-loader.properties` file at the root of the jar:
+
+```properties
+# The publisher and mod slug as set in the Essential Mods Panel
+publisherSlug=essential
+modSlug=examplemod
+
+# Optionally, the publisher and mod ID as displayed in the Essential Mods Panel
+publisherId=26d49e5b60ecf53d6b26c76a
+modId=60ecf53d6b26c76a26d49e5b
+
+# A display name for use in UI and log messages
+displayName=ExampleMod
+
+# Optional, the branch from which updates should be pulled, defaults to `stable`
+branch=stable
+```
+
+<Accordion title="Configuration Properties Explained">
+  - **publisherSlug**: Your publisher username from Essential's Mods Panel
+  - **modSlug**: Your mod's slug identifier from Essential's Mods Panel
+  - **publisherId**: (Optional) Your publisher ID for additional validation
+  - **modId**: (Optional) Your mod ID for additional validation
+  - **displayName**: Human-readable name shown to users
+  - **branch**: Which update channel to follow (stable, beta, staging, etc.)
+</Accordion>
+
+### Pinning a Mod
+
+To create a pinned container mod, embed the mod jar and add these properties:
+
+```properties
+# The path to the embedded mod jar inside the container jar. Should be unique to 
+# this mod+version so it cannot clash with other mods or versions of the same mod.
+# Must include the leading slash, otherwise it will be read as a regular URL, 
+# not a path inside the jar.
+pinnedFile=/path-to-embedded.jar
+
+# MD5 checksum of the above file
+pinnedFileMd5=d41d8cd98f00b204e9800998ecf8427e
+
+# Optional, the version as named in the Essential Mods Panel of the embedded jar.
+# Required if click-to-update is used.
+# May be required by your mod if it wants to know its own version.
+# Also required for diff-updates, otherwise the full jar will be downloaded on the 
+# first update.
+pinnedFileVersion=1.2.0
+
+# Optional, the ID of the version of the embedded jar.
+# If provided, may be used instead of the human-readable version in certain places. 
+# Currently unused.
+pinnedFileVersionId=6b26c76a26d49e5b60ecf53d
+```
+
+<Warning>
+The `pinnedFile` path **must** include the leading slash (`/`). Without it, the path will be read as a regular URL, not a path inside the jar.
+</Warning>
+
+<Accordion title="Why MD5 Checksums?">
+  The MD5 checksum verifies the integrity of the embedded jar file. While MD5 is cryptographically weak, it's perfectly suitable for detecting file corruption or accidental modifications.
+</Accordion>
+
+### Runtime Configuration
+
+Container mods can be further configured programmatically (e.g., via an in-game user interface) to enable/disable auto-updates or switch to a specific version/branch.
+
+**Configuration file location:**
+
+```
+.minecraft/essential/mods/$pub_$mod/essential-loader.properties
+```
+
+Where:
+- `$pub` is the mod's `publisherSlug`
+- `$mod` is the mod's `modSlug`
+
+<Note>
+If `publisherSlug` and `modSlug` are identical, the folder name is shortened to just `$mod`.
+
+For legacy reasons, Essential itself uses `.minecraft/essential/essential-loader.properties`.
+</Note>
+
+**Available properties:**
+
+```properties
+# Whether update checks are enabled.
+# When set to `true`:
+#   The mod is updated to the latest version at `branch` on each game boot. 
+#   Pinned versions are ignored.
+# When set to `false`:
+#   If a version is already downloaded, loads that version; otherwise downloads 
+#   the latest version once or uses the latest pinned version if there is one.
+# When set to `with-prompt`:
+#   Checks for updates and sets the `pendingUpdateVersion` property if one is found.
+#   The mod is then expected to show an in-game update prompt and write to the 
+#   `pendingUpdateResolution` property either `true` if the user accepted the 
+#   upgrade or `false` if they want to ignore it.
+#   If the mod fails to write to the property, the loader will show its own prompt 
+#   to allow the user to update even if the current mod version is bricked.
+# Defaults to `true` unless there is a pinned jar present in which case it 
+# defaults to `with-prompt`.
+autoUpdate=true
+
+# Specifies the branch to follow if autoUpdate is enabled.
+branch=beta
+
+# Set by the loader when there is an update available.
+# This value **MUST NOT BE MODIFIED** by the mod.
+# Instead `pendingUpdateResolution` should be set.
+pendingUpdateVersion=1.2.0.13
+
+# Should be set by the mod when it finds the `pendingUpdateVersion` property to be set.
+# If the mod fails to write the property, the loader will show its own prompt to 
+# allow the user to update even if the current mod version is bricked.
+# Should be set to `true` to accept and download the update.
+# Should be set to `false` to ignore this specific update.
+pendingUpdateResolution=true
+
+# INTERNAL USE ONLY
+# Stores the last version to which the mod has accepted upgrading.
+# Prevents downgrading when the container mod is upgraded (e.g. by a modpack author) 
+# to a version that's older than this version:
+# If a pinned jar is found that's older than this version, then that jar is ignored.
+# If however a pinned jar is found that's newer than or equal to this version, then 
+# that jar will be used and this property will be un-set to allow the user to 
+# downgrade the mod by downgrading the container mod.
+overridePinnedVersion=1.2.0.12
+```
+
+## Update Workflow
+
+### Auto-Update Flow
+
+```mermaid
+sequenceDiagram
+    participant Game
+    participant Loader
+    participant Server
+    
+    Game->>Loader: Start game
+    Loader->>Server: Check for updates
+    Server-->>Loader: New version available
+    Loader->>Server: Download update
+    Server-->>Loader: Send mod jar
+    Loader->>Game: Load new version
+```
+
+### Click-to-Update Flow
+
+```mermaid
+sequenceDiagram
+    participant Game
+    participant Loader
+    participant Mod
+    participant User
+    participant Server
+    
+    Game->>Loader: Start game
+    Loader->>Server: Check for updates
+    Server-->>Loader: New version available
+    Loader->>Loader: Set pendingUpdateVersion
+    Loader->>Mod: Load current version
+    Mod->>User: Show update prompt
+    User->>Mod: Accept/Decline
+    Mod->>Loader: Set pendingUpdateResolution
+    alt User accepted
+        Loader->>Server: Download update (on next boot)
+    else User declined
+        Loader->>Loader: Ignore this version
+    end
+```
+
+<Accordion title="Fallback Update Prompt">
+  If the mod fails to write to the `pendingUpdateResolution` property, the loader will show its own prompt. This ensures users can still update even if the current mod version is broken or bricked.
+</Accordion>
+
+## Pinning Stage2
+
+Stage2 can also be pinned, but with some limitations.
+
+<Warning>
+Stage2 pinning is only supported on **Fabric** and **ModLauncher**. On LaunchWrapper, the stage2 jar is already included in the stage1 jar and cannot be updated independently.
+</Warning>
+
+### Configuration
+
+Instead of an `essential-loader.properties` file at the root of the container mod, place the file at:
+
+```
+gg/essential/loader/stage1/stage2.properties
+```
+
+**Required properties:**
+
+```properties
+pinnedFile=/path/to/stage2.jar
+pinnedFileMd5=abc123def456...
+pinnedFileVersion=2.1.0
+```
+
+<Note>
+All three properties are required for stage2 pinning. Only `pinnedFile`, `pinnedFileMd5`, and `pinnedFileVersion` are supported.
+</Note>
+
+### Runtime Configuration
+
+The external configuration file for stage2 is at:
+
+```
+.minecraft/essential/loader/stage1/$variant/config.properties
+```
+
+It provides:
+- `autoUpdate`
+- `branch`
+- `pendingUpdateVersion`
+- `pendingUpdateResolution`
+
+With identical semantic meaning to the per-mod config files.
+
+<Warning>
+**TODO**: This needs more work before third-party usage!
+
+Stage2 is shared between all mods. We need a way to enable auto-updates only if one of the mods doesn't have it pinned. Currently, a single mod can pin it for all, which is problematic with old loaders around.
+</Warning>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="For Mod Developers" icon="code">
+    - Use pinned containers for stable releases
+    - Enable click-to-update by default
+    - Provide clear update prompts to users
+    - Test offline functionality with pinned versions
+  </Card>
+  <Card title="For Modpack Authors" icon="box-open">
+    - Pin versions for stability
+    - Disable auto-updates in production packs
+    - Document the update process for users
+    - Test container mod compatibility
+  </Card>
+  <Card title="For Advanced Users" icon="terminal">
+    - Use auto-update for bleeding-edge features
+    - Switch branches for beta testing
+    - Keep backups when experimenting
+    - Understand the configuration hierarchy
+  </Card>
+  <Card title="For Distribution" icon="share-nodes">
+    - Always include MD5 checksums
+    - Use unique paths for embedded jars
+    - Document the pinned version clearly
+    - Provide migration guides for updates
+  </Card>
+</CardGroup>
+
+## Use Cases
+
+<Tabs>
+  <Tab title="Modpack Distribution">
+    **Scenario**: You're distributing a modpack and want stable, tested versions.
+
+    **Solution**: Use pinned container mods with auto-updates disabled.
+
+    ```properties
+    pinnedFile=/mods/yourmod-1.5.0.jar
+    pinnedFileMd5=abc123...
+    pinnedFileVersion=1.5.0
+    ```
+
+    Runtime config:
+    ```properties
+    autoUpdate=false
+    ```
+
+    Users get the exact version you tested, with no surprise updates.
+  </Tab>
+  
+  <Tab title="Beta Testing">
+    **Scenario**: You want users to test beta features before stable release.
+
+    **Solution**: Thin container mod pointing to the beta branch.
+
+    ```properties
+    publisherSlug=yourname
+    modSlug=yourmod
+    displayName=YourMod Beta
+    branch=beta
+    ```
+
+    Runtime config:
+    ```properties
+    autoUpdate=true
+    branch=beta
+    ```
+
+    Users automatically get the latest beta builds.
+  </Tab>
+  
+  <Tab title="Offline Play">
+    **Scenario**: Users need to play without internet access.
+
+    **Solution**: Pinned container mod with auto-updates disabled.
+
+    ```properties
+    pinnedFile=/mods/yourmod-1.5.0.jar
+    pinnedFileMd5=abc123...
+    pinnedFileVersion=1.5.0
+    ```
+
+    The embedded version always works, even offline.
+  </Tab>
+  
+  <Tab title="User Choice">
+    **Scenario**: Give users control over when to update.
+
+    **Solution**: Pinned container with click-to-update.
+
+    ```properties
+    pinnedFile=/mods/yourmod-1.5.0.jar
+    pinnedFileMd5=abc123...
+    pinnedFileVersion=1.5.0
+    ```
+
+    Runtime config:
+    ```properties
+    autoUpdate=with-prompt
+    ```
+
+    Users are notified of updates but choose when to install them.
+  </Tab>
+</Tabs>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Container mod loads wrong version">
+    Check the runtime configuration file at `.minecraft/essential/mods/$pub_$mod/essential-loader.properties`. It may have `overridePinnedVersion` set, causing the pinned version to be ignored.
+
+    **Solution**: Delete the runtime config file or remove the `overridePinnedVersion` property.
+  </Accordion>
+  
+  <Accordion title="Updates not downloading">
+    Verify:
+    - `autoUpdate=true` in runtime config
+    - Internet connection is available
+    - Publisher and mod slugs are correct
+    - The mod exists on Essential's API
+
+    Check logs for detailed error messages.
+  </Accordion>
+  
+  <Accordion title="MD5 checksum mismatch">
+    The embedded jar has been corrupted or modified.
+
+    **Solution**: Re-build the container mod with the correct jar file and updated MD5 checksum.
+
+    Generate MD5: `md5sum yourmod.jar` (Linux/Mac) or `CertUtil -hashfile yourmod.jar MD5` (Windows)
+  </Accordion>
+  
+  <Accordion title="Click-to-update prompt not showing">
+    Ensure:
+    - `autoUpdate=with-prompt` in runtime config
+    - `pinnedFileVersion` is set in the container mod config
+    - The mod properly implements update prompt handling
+
+    If the mod doesn't handle it, the loader should show a fallback prompt.
+  </Accordion>
+</AccordionGroup>

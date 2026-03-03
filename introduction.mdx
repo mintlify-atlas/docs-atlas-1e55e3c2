@@ -1,0 +1,149 @@
+---
+title: Introduction
+description: A multi-stage mod loader that enables dynamic loading and updating across various Minecraft mod loaders
+---
+
+## What is Essential Loader?
+
+Essential Loader is a sophisticated multi-stage mod loader designed to enable dynamic loading and automatic updating of mods across different Minecraft modding platforms. Originally created to support the Essential mod, it provides a robust solution for mod developers who need advanced dependency management, automatic updates, and cross-platform compatibility.
+
+<Note>
+While Essential Loader was built for Essential, it's a fully functional general-purpose loader that any mod developer can integrate into their projects.
+</Note>
+
+## Why Essential Loader?
+
+Modern Minecraft modding presents several challenges:
+
+- **Version fragmentation**: Supporting multiple Minecraft versions and mod loaders requires significant maintenance
+- **Dependency conflicts**: Different mods often bundle incompatible versions of the same libraries
+- **Update distribution**: Delivering updates to users without requiring manual downloads is difficult
+- **Legacy platform limitations**: Older Forge versions lack modern features like Mixin 0.8.x support
+
+Essential Loader solves these problems with a three-stage architecture that separates concerns and enables progressive enhancement.
+
+## Key Features
+
+<CardGroup cols={2}>
+  <Card title="Multi-Stage Architecture" icon="layer-group">
+    Three-stage loader design with automatic updates at each level, ensuring reliability and maintainability.
+  </Card>
+  
+  <Card title="Cross-Platform Support" icon="compass">
+    Works seamlessly across LaunchWrapper (Forge 1.8.9-1.12.2), Fabric (1.16+), and ModLauncher (Forge 1.16.5+).
+  </Card>
+  
+  <Card title="Modern Mixin Support" icon="code-merge">
+    Brings Mixin 0.8.x support to legacy Forge versions (even 1.8.9) with improved third-party mod compatibility.
+  </Card>
+  
+  <Card title="Jar-in-Jar Management" icon="box">
+    Automatic dependency resolution that selects the most recent version when multiple mods ship the same library.
+  </Card>
+  
+  <Card title="Container Mod System" icon="package">
+    Support for offline deployments and version pinning, ideal for modpacks and enterprise environments.
+  </Card>
+  
+  <Card title="Dynamic Loading" icon="bolt">
+    Load and update mods without requiring game restarts, providing seamless user experiences.
+  </Card>
+</CardGroup>
+
+## How It Works
+
+Essential Loader uses a multi-stage architecture where each stage has a specific responsibility:
+
+### Stage 0: Bootstrap
+
+The initial stage that mod developers bundle directly into their mod jar. It discovers all available Stage 1 implementations, selects the most recent version, and transfers control to it.
+
+```java
+// Stage 0 is set as the TweakClass in your mod's manifest
+manifest.attributes(mapOf("TweakClass" to "gg.essential.loader.stage0.EssentialSetupTweaker"))
+```
+
+### Stage 1: Updater
+
+Checks for Stage 2 updates, downloads the latest version if needed, and ensures only one instance loads per boot. On LaunchWrapper, Stage 1 simply extracts the embedded Stage 2 jar.
+
+### Stage 2: Heavy Lifting
+
+Performs all the complex work: checking for updates with configurable branches, downloading updates efficiently (using diffs when possible), and loading the downloaded mod through the native mod loader with maximum transparency.
+
+### Stage 3: Your Mod
+
+The actual mod that gets dynamically loaded by Stage 2. This could be Essential or any other mod you're developing.
+
+<Note>
+The multi-stage design allows earlier stages (which are harder to update) to remain simple and stable, while later stages (which can auto-update) handle the complex logic.
+</Note>
+
+## Supported Platforms
+
+<CardGroup cols={3}>
+  <Card title="LaunchWrapper" icon="rocket">
+    **Forge 1.8.9 - 1.12.2**
+    
+    Legacy Forge using LaunchWrapper. Supports Mixin 0.8.x and modern dependency management on old Minecraft versions.
+  </Card>
+  
+  <Card title="Fabric" icon="cube">
+    **Minecraft 1.16+**
+    
+    Full support for Fabric Loader with built-in Jar-in-Jar compatibility and minimal hacks required.
+  </Card>
+  
+  <Card title="ModLauncher" icon="layer-group">
+    **Forge 1.16.5+**
+    
+    ModLauncher 8 (Forge 1.16.5) and ModLauncher 9/10 (Forge 1.17+) with advanced dependency upgrading.
+  </Card>
+</CardGroup>
+
+## Use Cases
+
+### For Mod Developers
+
+- **Automatic Updates**: Deliver updates to your users without requiring manual downloads
+- **Dependency Management**: Bundle libraries with confidence that version conflicts will be resolved automatically
+- **Legacy Support**: Use modern tools like Mixin 0.8.x even on Minecraft 1.8.9
+- **Cross-Platform**: Support multiple mod loaders with a unified integration approach
+
+### For Modpack Developers
+
+- **Version Pinning**: Lock specific mod versions for stability using container mods
+- **Offline Mode**: Deploy modpacks that don't require internet connectivity for updates
+- **Conflict Resolution**: Let Essential Loader automatically resolve library version conflicts
+
+## Get Started
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get Essential Loader integrated with your mod in minutes
+  </Card>
+  
+  <Card title="Core Concepts" icon="book" href="/concepts/stages">
+    Learn about the multi-stage architecture and how it works
+  </Card>
+  
+  <Card title="Integration Guides" icon="code" href="/guides/launchwrapper">
+    Platform-specific integration instructions for LaunchWrapper, Fabric, and ModLauncher
+  </Card>
+  
+  <Card title="Advanced Topics" icon="graduation-cap" href="/advanced/pinning">
+    Explore container mods, version pinning, and auto-update configuration
+  </Card>
+</CardGroup>
+
+## Community & Support
+
+Essential Loader is an open-source project developed by the Essential team. While it was built to power Essential, it's designed to be a general-purpose solution for the Minecraft modding community.
+
+<Warning>
+Essential Loader requires careful integration and understanding of your target mod loader. Always test thoroughly in development before deploying to production.
+</Warning>
+
+## Next Steps
+
+Ready to integrate Essential Loader into your mod? Head over to the [Quickstart guide](/quickstart) to begin, or explore the [Core Concepts](/concepts/stages) to understand the architecture in depth.

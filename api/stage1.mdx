@@ -1,0 +1,500 @@
+---
+title: 'Stage 1 API'
+description: 'Configuration, update checking, and Stage 2 loading for Essential Loader'
+---
+
+## Overview
+
+Stage 1 handles configuration management, automatic updates, and loading Stage 2 (the actual Essential mod or other compatible mods). It provides a stable update mechanism that allows Essential Loader to self-update without requiring mod reinstallation.
+
+## Core Components
+
+### EssentialLoaderBase
+
+Abstract base class providing update checking and Stage 2 loading logic for all platforms.
+
+**Package:** `gg.essential.loader.stage1`
+
+```java
+public abstract class EssentialLoaderBase {
+    protected EssentialLoaderBase(String variant, String gameVersion)
+    public void load(Path gameDir) throws Exception
+    public void initialize()
+    public Object getStage2()
+    protected abstract ClassLoader addToClassLoader(URL stage2Url) throws Exception
+}
+```
+
+<ParamField path="variant" type="String" required>
+  Platform variant (e.g., "launchwrapper", "fabric", "modlauncher")
+</ParamField>
+
+<ParamField path="gameVersion" type="String" required>
+  Minecraft version (e.g., "1.8.9", "1.20.1")
+</ParamField>
+
+## Key Methods
+
+### load()
+
+Main entry point that loads and starts Stage 2.
+
+```java
+public void load(Path gameDir) throws Exception
+```
+
+<ParamField path="gameDir" type="Path" required>
+  Game directory containing Essential data and configuration
+</ParamField>
+
+**Process Flow:**
+
+1. **Configuration Loading**
+   - Reads `essential-loader-stage2.properties` from classpath
+   - Loads pinned version metadata if present
+   - Reads user configuration from data directory
+   - Merges environment variables and system properties
+
+2. **Version Resolution**
+   - Checks local Stage 2 file and validates checksum
+   - Fetches latest online version metadata if needed
+   - Applies pinned version constraints
+   - Handles update prompts based on auto-update mode
+
+3. **Stage 2 Loading**
+   - Downloads or updates Stage 2 JAR if required
+   - Adds Stage 2 to platform class loader
+   - Instantiates `gg.essential.loader.stage2.EssentialLoader`
+   - Calls `load()` method on Stage 2 instance
+
+**Storage Location:**
+```
+{gameDir}/essential/loader/stage1/{variant}/
+  ├── stage2.{version}.jar           # Stage 2 JAR file
+  ├── stage2.{version}.meta          # Version metadata
+  └── stage2.{version}.properties    # User configuration
+```
+
+### initialize()
+
+Calls the `initialize()` method on the loaded Stage 2 instance.
+
+```java
+public void initialize()
+```
+
+**Timing:** Called after Stage 2's `load()` completes, typically at a later stage of the game loading process.
+
+### getStage2()
+
+Returns the loaded Stage 2 instance for platform-specific access.
+
+```java
+public Object getStage2()
+```
+
+<ResponseField name="stage2" type="Object">
+  The Stage 2 loader instance (type varies by platform), or `null` if not loaded
+</ResponseField>
+
+### addToClassLoader()
+
+Platform-specific method to add Stage 2 JAR to the appropriate class loader.
+
+```java
+protected abstract ClassLoader addToClassLoader(URL stage2Url) throws Exception
+```
+
+<ParamField path="stage2Url" type="URL" required>
+  URL to the Stage 2 JAR file
+</ParamField>
+
+<ResponseField name="ClassLoader" type="ClassLoader">
+  The class loader that now contains Stage 2 classes
+</ResponseField>
+
+**Platform Implementations:**
+
+<CodeGroup>
+```java LaunchWrapper
+@Override
+protected ClassLoader addToClassLoader(URL stage2Url) throws Exception {
+    Launch.classLoader.addURL(stage2Url);
+    return Launch.classLoader;
+}
+```
+
+```java Fabric
+@Override
+protected ClassLoader addToClassLoader(URL stage2Url) throws Exception {
+    FabricLauncherBase.getLauncher().propose(stage2Url);
+    return getClass().getClassLoader().getParent();
+}
+```
+
+```java ModLauncher
+@Override
+protected ClassLoader addToClassLoader(URL stage2Url) throws Exception {
+    // Adds to transformation service locator
+    return getClass().getClassLoader();
+}
+```
+</CodeGroup>
+
+## Configuration System
+
+### Configuration Properties
+
+#### essential-loader-stage2.properties (Embedded)
+
+Embedded in container JARs to specify pinned versions.
+
+```properties
+# Pinned Stage 2 version (optional)
+pinnedFile=/path/to/stage2.jar
+pinnedFileMd5=abc123...
+pinnedFileVersion=1.2.3
+
+# Default branch (optional)
+branch=stable
+```
+
+<ParamField path="pinnedFile" type="String">
+  Path to pinned Stage 2 JAR (resource path starting with `/` or URL)
+</ParamField>
+
+<ParamField path="pinnedFileMd5" type="String">
+  MD5 checksum of pinned JAR for validation
+</ParamField>
+
+<ParamField path="pinnedFileVersion" type="String">
+  Version string of pinned JAR for comparison
+</ParamField>
+
+<ParamField path="branch" type="String" default="stable">
+  Default update branch (e.g., "stable", "beta")
+</ParamField>
+
+#### stage2.{version}.properties (User Config)
+
+User-modifiable configuration in the data directory.
+
+```properties
+# Auto-update mode
+autoUpdate=true
+
+# Update branch override
+branch=beta
+
+# Advanced: Manual update control
+overidePinnedVersion=1.3.0
+pendingUpdateVersion=1.3.0
+pendingUpdateResolution=true
+```
+
+<ParamField path="autoUpdate" type="String" default="true">
+  Auto-update mode:
+  - `true`: Automatic updates (default)
+  - `with-prompt`: Manual updates with user consent
+  - `false`: No automatic updates
+</ParamField>
+
+<ParamField path="branch" type="String">
+  User's preferred update branch
+</ParamField>
+
+<ParamField path="overridePinnedVersion" type="String">
+  Version override for pinned versions (manual update mode)
+</ParamField>
+
+<ParamField path="pendingUpdateVersion" type="String">
+  Version awaiting user approval (manual update mode)
+</ParamField>
+
+<ParamField path="pendingUpdateResolution" type="String">
+  User's decision on pending update: `true`, `false`, or unset
+</ParamField>
+
+### Environment Variables
+
+<ParamField path="ESSENTIAL_DOWNLOAD_URL" type="String" default="https://api.essential.gg/mods">
+  Base URL for Essential API endpoints
+</ParamField>
+
+<ParamField path="ESSENTIAL_STAGE2_BRANCH" type="String">
+  Default update branch (overrides embedded config)
+</ParamField>
+
+### System Properties
+
+<ParamField path="essential.download.url" type="String">
+  Base URL for Essential API (overrides environment variable)
+</ParamField>
+
+<ParamField path="essential.stage2.branch" type="String">
+  Update branch (overrides all other sources)
+</ParamField>
+
+<ParamField path="essential.autoUpdate" type="String">
+  Auto-update mode (overrides file configuration)
+</ParamField>
+
+<ParamField path="essential.loader.relaunched" type="String">
+  Set to `true` when game has been relaunched (internal)
+</ParamField>
+
+## Update System
+
+### Auto-Update Modes
+
+<CardGroup cols={3}>
+  <Card title="Full" icon="download">
+    **Default Mode**
+    
+    Automatically checks for and installs updates without user interaction.
+  </Card>
+  
+  <Card title="Manual" icon="hand">
+    **With Prompt**
+    
+    Checks for updates and prompts user before installation. Used when pinned versions are present.
+  </Card>
+  
+  <Card title="Off" icon="ban">
+    **Disabled**
+    
+    No network communication beyond initial download.
+  </Card>
+</CardGroup>
+
+### Update Flow
+
+```mermaid
+graph TD
+    A[load called] --> B{Local Stage 2 exists?}
+    B -->|No| C[Download latest version]
+    B -->|Yes| D{Pinned version newer?}
+    D -->|Yes| E[Use pinned version]
+    D -->|No| F{Auto-update mode?}
+    F -->|Full| G{Online version newer?}
+    G -->|Yes| H[Download and install]
+    G -->|No| I[Use local version]
+    F -->|Manual| J{Update pending?}
+    J -->|Yes| K{User approved?}
+    K -->|Yes| H
+    K -->|No| I
+    J -->|No| L[Queue update prompt]
+    F -->|Off| I
+    E --> M[Load Stage 2]
+    H --> M
+    I --> M
+    C --> M
+    L --> I
+```
+
+### API Endpoints
+
+Stage 1 communicates with Essential's API for version metadata and downloads.
+
+<ParamField path="/v1/essential:loader-stage2/versions/{branch}/platforms/{gameVersion}" method="GET">
+  Fetch latest Stage 2 version metadata
+  
+  **Response:**
+  ```json
+  {
+    "version": "1.2.3",
+    "checksum": "abc123def456..."
+  }
+  ```
+</ParamField>
+
+<ParamField path="/v1/essential:loader-stage2/versions/{version}/platforms/{gameVersion}/download" method="GET">
+  Fetch download URL for specific version
+  
+  **Response:**
+  ```json
+  {
+    "url": "https://cdn.essential.gg/..."
+  }
+  ```
+</ParamField>
+
+<ParamField path="/v1/essential:loader-stage2/versions/{version}/changelog" method="GET">
+  Fetch changelog for update prompt
+  
+  **Response:**
+  ```json
+  {
+    "summary": "New features and bug fixes..."
+  }
+  ```
+</ParamField>
+
+## Version Comparison
+
+### VersionComparison Utility
+
+Compares semantic versions for update decisions.
+
+```java
+public static int compareVersions(String v1, String v2)
+```
+
+<ParamField path="v1" type="String" required>
+  First version string (e.g., "1.2.3")
+</ParamField>
+
+<ParamField path="v2" type="String" required>
+  Second version string (e.g., "1.2.4")
+</ParamField>
+
+<ResponseField name="result" type="int">
+  - Negative if v1 < v2
+  - Zero if v1 = v2  
+  - Positive if v1 > v2
+</ResponseField>
+
+**Example:**
+```java
+compareVersions("1.2.3", "1.2.4"); // Returns -1 (1.2.3 < 1.2.4)
+compareVersions("1.3.0", "1.2.9"); // Returns 1 (1.3.0 > 1.2.9)
+compareVersions("2.0.0", "2.0.0"); // Returns 0 (equal)
+```
+
+## Update Prompt UI
+
+### ForkedUpdatePromptUI
+
+Displays update prompt in a separate JVM process to avoid class loading conflicts.
+
+```java
+public class ForkedUpdatePromptUI {
+    public ForkedUpdatePromptUI(String title, String description)
+    public void show()
+    public Boolean waitForClose()
+}
+```
+
+**Features:**
+- Runs in isolated JVM to avoid Swing/AWT conflicts
+- Shows changelog and version information
+- Returns `true` (accept), `false` (decline), or `null` (closed)
+
+**Example:**
+```java
+ForkedUpdatePromptUI ui = new ForkedUpdatePromptUI(
+    "Essential Loader Update!",
+    "New version includes..."
+);
+ui.show();
+Boolean result = ui.waitForClose();
+if (result == Boolean.TRUE) {
+    // User accepted update
+}
+```
+
+## Pinned Versions
+
+### Use Case
+
+Mods can pin specific Stage 2 versions to ensure compatibility.
+
+```properties
+# In essential-loader-stage2.properties
+pinnedFile=/stage2-essential-1.2.3.jar
+pinnedFileMd5=abc123...
+pinnedFileVersion=1.2.3
+```
+
+### Behavior
+
+1. **Pinned version takes precedence** over existing local versions
+2. **Auto-update mode changes** to `Manual` when pinned version detected
+3. **User can override** pinned version with `overridePinnedVersion` config
+4. **Downgrade support** by shipping older container JAR with lower pinned version
+
+## Error Handling
+
+### Common Scenarios
+
+<AccordionGroup>
+  <Accordion title="Download failure">
+    **Error:** "Unable to download Essential, please check your internet connection"
+    
+    **Causes:**
+    - Network connectivity issues
+    - API endpoint unavailable
+    - Firewall blocking requests
+    
+    **Behavior:** Stage 1 continues with existing local version if available
+  </Accordion>
+  
+  <Accordion title="Checksum mismatch">
+    **Error:** "Downloaded Essential file checksum did not match"
+    
+    **Causes:**
+    - Corrupted download
+    - Network proxy interference
+    - CDN cache inconsistency
+    
+    **Behavior:** Downloaded file is deleted, existing version used
+  </Accordion>
+  
+  <Accordion title="Version not supported">
+    **Warning:** "Essential does not support the following game version"
+    
+    **Causes:**
+    - Minecraft version too new or too old
+    - API returns null for version
+    
+    **Behavior:** Stage 1 does not load Stage 2
+  </Accordion>
+</AccordionGroup>
+
+## Platform Implementations
+
+### LaunchWrapper
+
+**Class:** `gg.essential.loader.stage1.EssentialSetupTweaker`
+
+```java
+public class EssentialSetupTweaker extends EssentialLoaderBase 
+    implements ITweaker
+```
+
+### Fabric
+
+**Class:** `gg.essential.loader.stage1.EssentialSetupPreLaunch`
+
+```java
+public class EssentialSetupPreLaunch extends EssentialLoaderBase 
+    implements PreLaunchEntrypoint
+```
+
+### ModLauncher
+
+**Class:** `gg.essential.loader.stage1.EssentialTransformationService`
+
+```java
+public class EssentialTransformationService 
+    extends EssentialTransformationServiceBase 
+    implements ITransformationService
+```
+
+## Integration Testing
+
+### Test Properties
+
+```properties
+# Disable update prompts in tests
+essential.integration_testing=true
+
+# Auto-answer update prompts
+essential.stage1.fallback-prompt-auto-answer=true
+```
+
+## See Also
+
+- [Stage 0 API](/api/stage0) - Bootstrap and Stage 1 discovery
+- [Stage 2 API](/api/stage2) - Chain-loading and Essential mod installation
+- [Quickstart](/quickstart) - Getting started with Essential Loader
