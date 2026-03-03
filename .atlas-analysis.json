@@ -1,0 +1,86 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "Essential Loader",
+  "projectDescription": "A multi-stage mod loader that enables Essential to dynamically load and update across various Minecraft mod loaders including Forge, Fabric, and ModLauncher.",
+  "theme": "aspen",
+  "primaryColor": "#8B5CF6",
+  "lightColor": "#A78BFA",
+  "darkColor": "#6D28D9",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/stages",
+              "concepts/platforms",
+              "concepts/container-mods"
+            ]
+          },
+          {
+            "group": "Integration Guides",
+            "pages": [
+              "guides/launchwrapper",
+              "guides/fabric",
+              "guides/modlauncher"
+            ]
+          },
+          {
+            "group": "Advanced",
+            "pages": [
+              "advanced/pinning",
+              "advanced/auto-updates",
+              "advanced/configuration"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Stage APIs",
+            "pages": [
+              "api/stage0",
+              "api/stage1",
+              "api/stage2"
+            ]
+          },
+          {
+            "group": "Platform-Specific",
+            "pages": [
+              "api/launchwrapper-api",
+              "api/fabric-api",
+              "api/modlauncher-api"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Multi-stage loader architecture with automatic updates",
+    "Support for LaunchWrapper (Forge 1.8.9-1.12.2), Fabric (1.16+), and ModLauncher (Forge 1.16.5+)",
+    "Mixin 0.8.x support on legacy Forge versions",
+    "Jar-in-Jar dependency management with automatic version resolution",
+    "Container mod system for offline and pinned deployments",
+    "Dynamic mod loading and updating without game restart"
+  ],
+  "publicApiSurface": [
+    "gg.essential.loader.stage0.EssentialSetupTweaker",
+    "gg.essential.loader.stage1.EssentialLoaderBase",
+    "gg.essential.loader.stage2.EssentialLoader",
+    "essential.mod.json configuration format",
+    "essential-loader.properties configuration format",
+    "Container mod packaging and pinning"
+  ]
+}
